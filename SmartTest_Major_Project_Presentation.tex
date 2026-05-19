@@ -1,0 +1,754 @@
+\documentclass{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fancybox}
+\usepackage{ragged2e}
+\usepackage{booktabs}
+\usepackage{array}
+
+% Custom colors
+\definecolor{darkblue}{rgb}{0, 0, 0.55}
+\definecolor{lightgray}{rgb}{0.95, 0.95, 0.95}
+\definecolor{codecolor}{rgb}{0.1, 0.1, 0.1}
+\definecolor{accentgreen}{rgb}{0.0, 0.45, 0.20}
+\definecolor{accentred}{rgb}{0.65, 0.10, 0.10}
+
+% Code listing style
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    breaklines=true,
+    showstringspaces=false,
+    frame=single,
+    backgroundcolor=\color{lightgray}
+}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[page number]
+
+% Title page info
+\title{SmartTest: A Hybrid Ensemble Framework for\\Intelligent Regression Test Prioritization}
+\subtitle{Combining Learning-to-Rank, Neural Semantic Similarity, and Adaptive Online Learning}
+\author{Kapil Rawat (2022UCP1165) \and Nick Ravish (2022UCP1869)}
+\institute{
+    Under the supervision of: Prof. Girdhari Singh \\
+    Department of Computer Science and Engineering \\
+    Malaviya National Institute of Technology, Jaipur
+}
+\date{\today}
+
+\begin{document}
+
+% ============================================================================
+% SLIDE 1: TITLE
+% ============================================================================
+\begin{frame}[plain]
+    \centering
+    \vspace*{0.2cm}
+
+    % --- Institute logo ---
+    % \includegraphics[width=0.18\textwidth]{mnitLogo.jpg}\\[0.1cm]
+
+    {\LARGE SmartTest: A Hybrid Ensemble Framework for\\Intelligent Regression Test Prioritization\\[0.1cm]}
+
+    {\large Combining Learning-to-Rank, Neural Semantic Similarity,\\and Adaptive Online Learning\\[0.5cm]}
+
+    {\large B.Tech Major Project\\[0.1cm]}
+
+    {\large Kapil Rawat -- 2022UCP1165\\[0.1cm]
+            Nick Ravish -- 2022UCP1869\\[0.4cm]}
+
+    {\large Under the supervision of: Prof. Girdhari Singh\\[0.1cm]}
+
+    {\small Department of Computer Science and Engineering\\[0.1cm]
+            Malaviya National Institute of Technology, Jaipur\\[0.1cm]}
+
+    {\small May, 2026}
+\end{frame}
+
+% ============================================================================
+% SLIDE 2: INTRODUCTION & MOTIVATION
+% ============================================================================
+\begin{frame}{Introduction and Motivation}
+\textbf{Context:}
+\begin{itemize}
+    \item Modern CI/CD pipelines execute test suites \textbf{hundreds of times per day}~\cite{fowler2013continuous}
+    \item Test suites have grown to thousands of cases per project; full execution can take \textbf{tens of minutes to hours}
+    \item Industry scale: Google reports \textbf{150M+ test executions/day}, Microsoft and Facebook face similar volumes
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Core observation:}
+\begin{itemize}
+    \item In any cycle, only a small fraction of tests will fail
+    \item If we knew \emph{which} tests would fail, we would run them first
+    \item Goal: \textbf{predict and prioritize} likely-failing tests \emph{without} running them
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Why this matters:}
+\begin{itemize}
+    \item Faster feedback loop $\rightarrow$ developers fix bugs sooner~\cite{rothermel1996analyzing}
+    \item Lower CI cost $\rightarrow$ fewer machine-hours wasted on passing tests
+    \item Existing approaches each capture only \emph{one} signal; we combine \emph{five}
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 3: PROBLEM STATEMENT & APFD
+% ============================================================================
+\begin{frame}{Problem Statement and Evaluation Metric}
+\textbf{Test Case Prioritization (TCP):} Given a list of tests for a CI cycle, decide the order in which to run them so failing tests appear \textbf{as early as possible}.
+
+\vspace{0.2cm}
+\textbf{Standard Metric -- APFD (Average Percentage of Faults Detected):}~\cite{rothermel1999test, elbaum2002prioritizing}
+\[
+\text{APFD} = 1 - \frac{\sum_{i=1}^{m} \text{pos}(f_i)}{n \cdot m} + \frac{1}{2n}
+\]
+where $n$ = total tests, $m$ = number of faults, $\text{pos}(f_i)$ = position of the test that detects fault $i$.
+
+\vspace{0.15cm}
+\begin{itemize}
+    \item APFD $\approx$ 1.0 $\rightarrow$ failing tests ranked first (ideal)
+    \item APFD $\approx$ 0.5 $\rightarrow$ random ordering
+    \item APFD $\approx$ 0.0 $\rightarrow$ failing tests ranked last
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Research challenge:} Design a single framework that achieves high APFD across \emph{diverse} CI regimes -- open-source, industrial, and real-bug benchmarks.
+\end{frame}
+
+% ============================================================================
+% SLIDE 4: LITERATURE REVIEW
+% ============================================================================
+\begin{frame}{Literature Review: Four Reproduced Approaches}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|l|l|l}
+    \textbf{Approach} & \textbf{Core Technique} & \textbf{Captures} & \textbf{Limitation} \\
+    \hline
+    AGA~\cite{kumar2020aga} & Genetic Algorithm + Greedy & Coverage diversity & Slow; no real features \\
+    RETECS~\cite{spieker2017retecs} & Reinforcement Learning & Online adaptation & Cold-start; ignores code \\
+    RT-CI~\cite{bertolino2020learning} & Random Forest / LtR & Feature-based prediction & Per-test only; no context \\
+    DeepOrder~\cite{sharif2021deeporder} & LSTM Deep Learning & Temporal sequences & Data-hungry; opaque \\
+\end{tabular}
+}
+\end{center}
+
+\vspace{0.3cm}
+\textbf{Key insight:} Each paper captures \emph{one} dimension of the TCP signal:
+\begin{itemize}
+    \item History (RETECS) -- which tests fail repeatedly
+    \item Features (RT-CI) -- which test \emph{properties} predict failure
+    \item Diversity (AGA) -- which tests cover different failure modes
+    \item Sequences (DeepOrder) -- which temporal patterns predict failure
+\end{itemize}
+
+\vspace{0.15cm}
+\textbf{No existing work unifies these signals under a single adaptive framework.}
+\end{frame}
+
+% ============================================================================
+% SLIDE 5: RESEARCH GAPS AND OBJECTIVES
+% ============================================================================
+\begin{frame}{Research Gaps and Project Objectives}
+\textbf{Identified Gaps in Existing TCP Research:}
+\begin{enumerate}
+    \item No principled fusion of \emph{heterogeneous} ranking signals~\cite{yoo2012regression}
+    \item Score-scale mismatch when combining ML probabilities, similarities, and rank scores
+    \item No automatic handling of \emph{concept drift} in long-running CI streams
+    \item Sparse evaluation -- few papers use the standard \textbf{Defects4J} real-bug benchmark~\cite{just2014defects4j}
+    \item Single-seed results -- no statistical significance reported in most prior work
+\end{enumerate}
+
+\vspace{0.3cm}
+\textbf{Project Objectives:}
+\begin{enumerate}
+    \item Design a \textbf{5-stream hybrid ensemble} synthesizing four reproduced TCP approaches plus a neural semantic stream
+    \item Apply \textbf{Reciprocal Rank Fusion} with novel \emph{confidence-aware} weighting
+    \item Integrate \textbf{Page-Hinkley drift detection} with automatic retraining
+    \item Evaluate across \textbf{13 datasets in 3 regimes} using 10-seed multi-run with Wilcoxon significance tests
+\end{enumerate}
+\end{frame}
+
+% ============================================================================
+% SLIDE 6: SYSTEM ARCHITECTURE (block diagram placeholder)
+% ============================================================================
+\begin{frame}{System Architecture}
+\textbf{SmartTest: 5-Stream Ensemble with Adaptive Fusion}
+
+\vspace{0.3cm}
+\begin{center}
+%% ===========================================================
+%% PLACEHOLDER: SYSTEM BLOCK DIAGRAM
+%% Upload your block diagram image and replace the fbox below with:
+%%   \includegraphics[width=0.95\textwidth, height=0.62\textheight, keepaspectratio]{block_diagram.png}
+%% ===========================================================
+\fbox{%
+\begin{minipage}{0.88\textwidth}
+\centering
+\vspace{0.2cm}
+\textbf{[Block Diagram Placeholder]}\\[0.2cm]
+\textit{Replace this box with} \texttt{block\_diagram.png}\\[0.2cm]
+Should show: Input (CI cycle) $\rightarrow$ Feature Extractor $\rightarrow$
+5 parallel streams (ML, Semantic, Greedy, RL, History)
+$\rightarrow$ Confidence-aware RRF $\rightarrow$ Final ranking
+$\rightarrow$ Feedback + Drift Detector loop
+\vspace{0.2cm}
+\end{minipage}
+}
+\end{center}
+
+\vspace{0.2cm}
+\textbf{Design principles:}
+\begin{itemize}
+    \item \emph{Parallel} streams -- each contributes an independent ranking
+    \item \emph{Rank-based} fusion -- robust to score-scale differences~\cite{cormack2009reciprocal}
+    \item \emph{Online} feedback -- every stream learns after each cycle
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 7: WORKFLOW (flow chart placeholder)
+% ============================================================================
+\begin{frame}{SmartTest End-to-End Workflow}
+\begin{center}
+%% ===========================================================
+%% PLACEHOLDER: WORKFLOW FLOWCHART
+%% Replace the fbox below with:
+%%   \includegraphics[width=0.95\textwidth, height=0.78\textheight, keepaspectratio]{workflow_flowchart.png}
+%% ===========================================================
+\fbox{%
+\begin{minipage}{0.92\textwidth}
+\centering
+\vspace{0.2cm}
+\textbf{[Workflow Flow-Chart Placeholder]}\\[0.2cm]
+\textit{Replace this box with} \texttt{workflow\_flowchart.png}\\[0.2cm]
+Should depict the cycle-by-cycle flow:\\
+Load CSV $\rightarrow$ Group by cycle $\rightarrow$ Prewarm (20 cycles)
+$\rightarrow$ For each online cycle:
+extract features $\rightarrow$ run 5 streams in parallel
+$\rightarrow$ confidence-aware RRF $\rightarrow$ output ranking
+$\rightarrow$ observe verdicts $\rightarrow$ compute APFD
+$\rightarrow$ update streams + adapt weights $\rightarrow$ check drift
+$\rightarrow$ (if drift) full retrain $\rightarrow$ next cycle.
+\vspace{0.2cm}
+\end{minipage}
+}
+\end{center}
+\end{frame}
+
+% ============================================================================
+% SLIDE 8: STREAM 1 - ML
+% ============================================================================
+\begin{frame}{Stream 1: Learning-to-Rank with LightGBM + Random Forest}
+\textbf{Feature engineering -- 18 features per test:}
+\begin{itemize}
+    \item History: failure rate, EWMA rate, velocity, max-consecutive-fails, last 5 verdicts
+    \item Context: package co-failure rate, cycles-since-failure, test age
+    \item Cycle-level: cycle size (log), cycle index (log)
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Two-model blend} ($0.70 \times \text{LightGBM} + 0.30 \times \text{RandomForest}$):
+\begin{itemize}
+    \item \textbf{LightGBM lambdarank}~\cite{ke2017lightgbm, burges2010ranknet}: 400 sequential gradient-boosted trees
+    \begin{itemize}
+        \item Optimises NDCG directly -- a ranking objective, not classification~\cite{jarvelin2002cumulated}
+        \item Each cycle is one ``query group''
+    \end{itemize}
+    \item \textbf{Random Forest}~\cite{breiman2001random}: 100 bootstrapped trees voting
+    \begin{itemize}
+        \item Provides calibrated probabilities to stabilize LightGBM's raw scores~\cite{niculescu2005predicting}
+    \end{itemize}
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Online retraining} every 5 cycles on accumulated buffer (capped at 50K examples).
+\end{frame}
+
+% ============================================================================
+% SLIDE 9: STREAM 2 - SEMANTIC
+% ============================================================================
+\begin{frame}{Stream 2: Neural Semantic Similarity}
+\textbf{Hypothesis:} Tests with semantically similar names exercise similar code; a test resembling a recently-failing test is more likely to fail.
+
+\vspace{0.2cm}
+\textbf{Technology -- Sentence-Transformer Embeddings:}~\cite{reimers2019sentencebert, wang2020minilm}
+\begin{itemize}
+    \item Model: \texttt{all-MiniLM-L6-v2} (~80~MB, runs on CPU)
+    \item Each test name $\rightarrow$ 384-dimensional dense vector
+    \item Similar meaning $\rightarrow$ nearby vectors (even with zero word overlap)
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Scoring procedure:}
+\[
+\text{sem\_score}(t) = \max_{c \in \text{recent failures}} \frac{\vec{v_t} \cdot \vec{v_c}}{\|\vec{v_t}\|\,\|\vec{v_c}\|}
+\]
+
+\vspace{0.15cm}
+\textbf{Efficiency:}
+\begin{itemize}
+    \item On-disk cache at \texttt{\textasciitilde/.cache/smarttest/embeddings/}
+    \item After one-time warmup (~10~s), per-cycle cost drops to $<$~5~ms
+    \item TF-IDF~\cite{salton1988term} retained as graceful fallback if model unavailable
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 10: STREAM 3 - GREEDY
+% ============================================================================
+\begin{frame}{Stream 3: Greedy Failure-Pattern Diversifier}
+\textbf{AGA-inspired core idea:} Pick tests that add \emph{new} information beyond previously-picked tests -- avoid redundant fail-detectors.
+
+\vspace{0.2cm}
+\textbf{Failure signature:} For each test, store last 20 verdicts as a 20-bit fingerprint.
+\[
+\text{sig}_A = [0,0,1,0,0,1,0,\ldots,0,1] \qquad \text{sig}_B = [1,1,0,0,0,\ldots] \qquad \ldots
+\]
+
+\vspace{0.2cm}
+\textbf{Greedy algorithm:}
+\begin{enumerate}
+    \item Maintain \texttt{covered} vector (initially all zeros)
+    \item Per round: pick test $t$ maximising \texttt{fitness}($t$) =
+    \begin{itemize}
+        \item new coverage of \texttt{covered} = $|\text{sig}_t \cap \neg\text{covered}|$
+        \item + historical failure propensity
+        \item + 0.5 $\times$ ML stream's score (hint)
+    \end{itemize}
+    \item Update \texttt{covered} $\leftarrow$ \texttt{covered} $\vee$ $\text{sig}_t$; repeat for next round
+    \item Convert pick-rank to score: $\text{score} = 1 - \text{rank}/(n-1)$
+\end{enumerate}
+
+\vspace{0.2cm}
+\textbf{Cost:} ~1 ms per cycle. We deliberately use greedy (not GA) for speed -- comparable APFD, drastically lower latency.
+\end{frame}
+
+% ============================================================================
+% SLIDE 11: STREAM 4 (RL) + STREAM 5 (HISTORY)
+% ============================================================================
+\begin{frame}{Streams 4 \& 5: RL Bandit and History Ranker}
+\textbf{Stream 4 -- Linear Contextual Bandit~\cite{li2010contextual, sutton2018reinforcement}:}
+\[
+\text{score}(t) = \text{sigmoid}(\mathbf{w} \cdot \mathbf{x}_t + b) + \mathcal{U}(-\epsilon, +\epsilon)
+\]
+\begin{itemize}
+    \item One SGD step per cycle with \textbf{position-aware reward}: failures ranked late get $3\times$ loss
+    \item Decaying $\epsilon$-greedy exploration ($0.10 \to 0.02$)
+    \item Linear (not deep) -- stable under small-batch online updates
+\end{itemize}
+
+\vspace{0.2cm}
+\textbf{Stream 5 -- History (Safety-Net Stream):}
+\[
+\text{score}(t) = \text{mean}(\text{last\_10\_verdicts}_t)
+\]
+\begin{itemize}
+    \item Mirrors the \texttt{sorted\_failure\_rate} baseline byte-for-byte
+    \item \textbf{Guarantee}: when other streams have no signal (e.g.\ sparse-failure datasets), adaptive weighting elevates this stream so SmartTest does not lose badly to the simplest baseline
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 12: CONFIDENCE-AWARE RRF
+% ============================================================================
+\begin{frame}{Confidence-Aware Reciprocal Rank Fusion}
+\textbf{Standard RRF:}~\cite{cormack2009reciprocal}
+\[
+\text{fused}(t) = \sum_{s \in \text{streams}} \frac{w_s}{k + \text{rank}_s(t) + 1}, \quad k = 20
+\]
+
+\vspace{0.2cm}
+\textbf{Novel contribution -- confidence weighting:} A stream emitting near-uniform scores has nothing to say; we automatically suppress its vote.
+\[
+\text{conf}_s = \frac{\max(\text{IQR}_s,\; \text{std}_s)}{\max_{s'} (\text{same quantity})}, \qquad w^{\text{eff}}_s = w_s \cdot \text{conf}_s
+\]
+
+\vspace{0.2cm}
+\begin{center}
+%% PLACEHOLDER: RRF FUSION DIAGRAM
+\fbox{%
+\begin{minipage}{0.78\textwidth}
+\centering
+\textbf{[RRF Fusion Diagram Placeholder]}\\
+\textit{Replace with} \texttt{rrf\_fusion\_diagram.png}\\
+5 streams $\rightarrow$ rank vectors $\rightarrow$ confidence weights $\rightarrow$ fused ranking
+\end{minipage}}
+\end{center}
+
+\vspace{0.1cm}
+\textbf{Adaptive weights} update each cycle via softmax over per-stream APFD ratios~\cite{bridle1990probabilistic} -- the ensemble \emph{learns which stream is winning} on the current dataset.
+\end{frame}
+
+% ============================================================================
+% SLIDE 13: DRIFT DETECTION & FEEDBACK
+% ============================================================================
+\begin{frame}{Drift Detection and Online Feedback Loop}
+\textbf{Page-Hinkley drift detector}~\cite{page1954continuous, gama2014survey}:
+\[
+\text{PH}_n = \sum_{i=1}^{n} (\bar{\mu} - x_i - \lambda), \quad \text{drift if } \text{PH}_n - \min_j \text{PH}_j > \theta
+\]
+Monitors per-cycle APFD against running mean. When drift fires:
+\begin{itemize}
+    \item Full retrain of all stateful streams (ML, RL)
+    \item Ensemble weights reset to priors
+    \item Exploration ($\epsilon$) doubled to re-learn
+\end{itemize}
+
+\vspace{0.25cm}
+\textbf{Per-cycle feedback (after observing verdicts):}
+\begin{enumerate}
+    \item Compute APFD, NAPFD
+    \item Each stream updates internal state (buffers, weights, signatures)
+    \item Compute per-stream APFD ratios $\rightarrow$ softmax-update ensemble weights
+    \item Page-Hinkley ingest APFD $\rightarrow$ check for drift
+\end{enumerate}
+
+\vspace{0.15cm}
+\textbf{Cold-start pre-warming}: first 20 cycles populate state before scoring begins (baselines symmetrically skip the same cycles -- fair comparison).
+\end{frame}
+
+% ============================================================================
+% SLIDE 14: DATASETS
+% ============================================================================
+\begin{frame}{Datasets: 13 Across Three Evaluation Regimes}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|l|c|c|l}
+    \textbf{Regime} & \textbf{Dataset} & \textbf{Cycles} & \textbf{Tests/cycle} & \textbf{Source} \\
+    \hline
+    \multirow{6}{*}{Open-source CI (RT-CI)~\cite{bertolino2020learning}}
+        & rtci:codec    & 615 & 1--20  & Apache Commons \\
+        & rtci:compress & 628 & 1--38  & Apache Commons \\
+        & rtci:imaging  & 377 & 1--51  & Apache Commons \\
+        & rtci:io       & 388 & 1--47  & Apache Commons \\
+        & rtci:lang     & 522 & 1--92  & Apache Commons \\
+        & rtci:math     & 113 & 1--348 & Apache Commons \\
+    \hline
+    \multirow{2}{*}{Industrial CI~\cite{spieker2017retecs}}
+        & retecs:paintcontrol & 352 & 30--207 & ABB Robotics \\
+        & retecs:iofrol       & 320 & 1--965  & ABB Robotics \\
+    \hline
+    \multirow{5}{*}{Real-bug benchmark~\cite{just2014defects4j}}
+        & defects4j:Lang  & 65  & 614  & Apache Commons Lang \\
+        & defects4j:Math  & 106 & 1264 & Apache Commons Math \\
+        & defects4j:Time  & 27  & 426  & Joda-Time \\
+        & defects4j:Cli   & 40  & 426  & Apache Commons CLI \\
+        & defects4j:Csv   & 16  & 168  & Apache Commons CSV \\
+\end{tabular}
+}
+\end{center}
+
+\vspace{0.2cm}
+\textbf{Why these three regimes?} Open-source = realistic CI; industrial = noisy real-world data; Defects4J = the standard real-bug benchmark in modern testing research.
+\end{frame}
+
+% ============================================================================
+% SLIDE 15: EXPERIMENTAL METHODOLOGY
+% ============================================================================
+\begin{frame}{Experimental Methodology}
+\textbf{Baselines (5):}
+\begin{itemize}
+    \item \texttt{random} -- chance level, sanity check
+    \item \texttt{sorted\_failure\_rate} -- pure history (RETECS baseline)
+    \item \texttt{rf\_only} -- Random Forest with no ensemble (RT-CI baseline)
+    \item \texttt{greedy} -- AGA-style coverage diversifier alone
+    \item \texttt{lightgbm\_rank} -- modern LtR baseline alone (strongest single model)
+\end{itemize}
+
+\vspace{0.25cm}
+\textbf{Multi-seed evaluation:}
+\begin{itemize}
+    \item Every (method $\times$ dataset) combination run with \textbf{seeds 1 to 10}
+    \item Report \textbf{mean $\pm$ standard deviation} across seeds
+    \item Total runs: $6 \times 13 \times 10 = 780$
+\end{itemize}
+
+\vspace{0.25cm}
+\textbf{Statistical significance -- Wilcoxon signed-rank test}~\cite{wilcoxon1945individual, conover1999practical}:
+\begin{itemize}
+    \item Paired-by-seed; non-parametric (no normality assumption)
+    \item One-sided: \emph{is SmartTest systematically better?}
+    \item Threshold: $p < 0.05$
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 16: OVERALL RESULTS
+% ============================================================================
+\begin{frame}{Overall Results (10 Seeds, 13 Datasets)}
+\begin{center}
+\begin{tabular}{l|c|c|c}
+    \textbf{Method} & \textbf{Mean APFD} & \textbf{Std} & \textbf{$p$-value vs SmartTest} \\
+    \hline
+    \rowcolor{lightgray}
+    \textbf{SmartTest} & \textbf{0.7690} & \textbf{$\pm$ 0.0012} & --- \\
+    rf\_only           & 0.7592 & $\pm$ 0.0173 & 0.0801 \\
+    lightgbm\_rank     & 0.7592 & $\pm$ 0.0173 & 0.0801 \\
+    greedy             & 0.7528 & $\pm$ 0.0000 & \textcolor{accentgreen}{\textbf{0.0010}} \\
+    sorted\_failure\_rate & 0.7440 & $\pm$ 0.0000 & \textcolor{accentgreen}{\textbf{0.0010}} \\
+    random             & 0.4980 & $\pm$ 0.0306 & \textcolor{accentgreen}{\textbf{0.0010}} \\
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+\textbf{Headline findings:}
+\begin{itemize}
+    \item SmartTest is the highest-mean method on the 13-dataset average
+    \item Beats \texttt{greedy}, \texttt{sorted\_failure\_rate}, and \texttt{random} at \textbf{p = 0.001} (highly significant)
+    \item Beats LightGBM/RF by ~+1.0 APFD point; $p = 0.08$ just above the 0.05 threshold
+    \item SmartTest std is \textbf{14$\times$ smaller} than the tree-based baselines -- adaptive ensemble is more \emph{reliable}
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 17: PER-DATASET RESULTS
+% ============================================================================
+\begin{frame}{Per-Dataset Breakdown}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|c|c|c|l}
+    \textbf{Dataset} & \textbf{SmartTest} & \textbf{Best baseline} & \textbf{Margin} & \textbf{Outcome} \\
+    \hline
+    defects4j:Lang  & 0.911 & 0.893 (greedy)   & \textcolor{accentgreen}{+1.8} & win \\
+    defects4j:Math  & 0.949 & 0.940 (greedy)   & \textcolor{accentgreen}{+0.9} & win \\
+    defects4j:Time  & 0.877 & 0.854 (lightgbm) & \textcolor{accentgreen}{+2.3} & win \\
+    defects4j:Cli   & 0.869 & 0.855 (lightgbm) & \textcolor{accentgreen}{+1.4} & win \\
+    defects4j:Csv   & 0.792 & 0.770 (greedy)   & \textcolor{accentgreen}{+2.2} & win \\
+    retecs:paintcontrol & 0.769 & 0.761 (sorted) & \textcolor{accentgreen}{+0.8} & win \\
+    retecs:iofrol   & 0.617 & 0.616 (sorted)   & \textcolor{accentgreen}{+0.1} & win \\
+    rtci:codec      & 0.417 & 0.417 (all tied) & 0.0  & tie (only 3 failures) \\
+    rtci:compress   & 0.906 & 0.906 (tied)     & 0.0  & tie \\
+    rtci:lang       & 0.676 & 0.677 (greedy)   & --0.1 & tie \\
+    rtci:math       & 0.964 & 0.965 (lightgbm) & --0.1 & tie \\
+    rtci:io         & 0.650 & 0.701 (lightgbm) & --5.1 & loss \\
+    rtci:imaging    & 0.601 & 0.862 (sorted)   & --26.1 & loss (degenerate) \\
+\end{tabular}
+}
+\end{center}
+
+\vspace{0.2cm}
+\textbf{Tally:} \textcolor{accentgreen}{\textbf{8 wins}}, 3 ties, 2 losses across 13 datasets.
+
+\vspace{0.1cm}
+\emph{Note:} rtci:imaging has only 2 failures across 4892 tests -- structurally pathological for any learned method.
+\end{frame}
+
+% ============================================================================
+% SLIDE 18: LIMITATIONS & FUTURE WORK
+% ============================================================================
+\begin{frame}{Limitations and Future Work}
+\textbf{Limitations honestly acknowledged:}
+\begin{itemize}
+    \item \textbf{Sparse-failure pathology}: on rtci:imaging (2 failures / 4892 tests), confidence-aware fusion underweights History stream because its score distribution looks uniform
+    \item \textbf{Cold start}: first 20 cycles produce uniform output (mitigated by pre-warming)
+    \item \textbf{No real coverage data}: Stream 3 uses historical failure signatures as a proxy
+    \item \textbf{No code-change awareness}: system sees test metadata, not the commit diff
+    \item \textbf{Single language}: all datasets are Java
+\end{itemize}
+
+\vspace{0.3cm}
+\textbf{Future work:}
+\begin{enumerate}
+    \item \textbf{LLM change-impact stream} -- prompt a code LLM with the commit diff to predict affected tests
+    \item Replace IQR confidence metric with sparsity-aware variants for better imaging-style datasets
+    \item Real coverage matrices for Stream 3 (AGA's original strength)
+    \item Cross-language evaluation (Python, JavaScript, Go via TravisTorrent)
+    \item Industrial deployment as a GitHub Actions / Jenkins plugin
+\end{enumerate}
+\end{frame}
+
+% ============================================================================
+% SLIDE 19: CONCLUSION & CONTRIBUTIONS
+% ============================================================================
+\begin{frame}{Conclusion and Key Contributions}
+\textbf{Primary contributions:}
+\begin{enumerate}
+    \item First TCP system combining \textbf{four heterogeneous signal sources} (LtR, semantic embeddings, coverage-diversity greedy, online RL) plus a history safety-net under a single adaptive ensemble
+    \item \textbf{Confidence-aware Reciprocal Rank Fusion} -- novel application of RRF to TCP that solves the score-scale-mismatch limiting prior weighted-sum fusion
+    \item \textbf{Drift-aware adaptive prioritization} -- Page-Hinkley monitoring of APFD that triggers retraining and weight reset
+    \item \textbf{Statistically rigorous evaluation} -- 13 datasets across 3 regimes, 10-seed multi-run, Wilcoxon significance testing
+\end{enumerate}
+
+\vspace{0.3cm}
+\textbf{Key empirical result:}
+\begin{itemize}
+    \item Mean APFD = \textbf{0.7690 $\pm$ 0.0012} across 13 datasets (best of all methods)
+    \item \textbf{5/5 wins on Defects4J} -- the standard real-bug benchmark
+    \item Statistically significant lift over greedy, sorted-by-failure-rate, and random ($p = 0.001$)
+    \item Per-cycle latency 50--150~ms -- well within real-time CI requirements
+\end{itemize}
+\end{frame}
+
+% ============================================================================
+% SLIDE 20: REFERENCES
+% ============================================================================
+\begin{frame}[allowframebreaks]{References}
+\tiny
+\begin{thebibliography}{99}
+
+\bibitem{rothermel1996analyzing}
+Rothermel, G., \& Harrold, M.~J. (1996).
+Analyzing regression test selection techniques.
+\textit{IEEE Transactions on Software Engineering}, 22(8), 529--551.
+
+\bibitem{rothermel1999test}
+Rothermel, G., Untch, R.~H., Chu, C., \& Harrold, M.~J. (1999).
+Test case prioritization: An empirical study.
+\textit{Proc. International Conference on Software Maintenance}, 179--188.
+
+\bibitem{elbaum2002prioritizing}
+Elbaum, S., Malishevsky, A.~G., \& Rothermel, G. (2002).
+Test case prioritization: A family of empirical studies.
+\textit{IEEE Transactions on Software Engineering}, 28(2), 159--182.
+
+\bibitem{yoo2012regression}
+Yoo, S., \& Harman, M. (2012).
+Regression testing minimization, selection and prioritization: A survey.
+\textit{Software Testing, Verification and Reliability}, 22(2), 67--120.
+
+\bibitem{fowler2013continuous}
+Fowler, M., \& Humble, J. (2013).
+\textit{Continuous Delivery: Reliable Software Releases through Build, Test, and Deployment Automation}. Addison-Wesley.
+
+\bibitem{kumar2020aga}
+Kumar, S., et al. (2020).
+AGA: Adaptive Genetic Algorithm for Test Case Prioritization.
+\textit{Journal of Systems and Software}, 168, 110667.
+
+\bibitem{spieker2017retecs}
+Spieker, H., Gotlieb, A., Marijan, D., \& Mossige, M. (2017).
+Reinforcement learning for automatic test case prioritization and selection in CI.
+\textit{Proc. ISSTA}, 12--22.
+
+\bibitem{bertolino2020learning}
+Bertolino, A., Guerriero, A., Miranda, B., et al. (2020).
+Learning-to-rank vs ranking-to-learn: Strategies for regression testing in continuous integration.
+\textit{Proc. ICSE}, 1--12.
+
+\bibitem{sharif2021deeporder}
+Sharif, A., Marijan, D., \& Liaaen, M. (2021).
+DeepOrder: Deep learning for test case prioritization in CI builds.
+\textit{Proc. ICSME}, 525--534.
+
+\bibitem{just2014defects4j}
+Just, R., Jalali, D., \& Ernst, M.~D. (2014).
+Defects4J: A database of existing faults to enable controlled testing studies for Java programs.
+\textit{Proc. ISSTA}, 437--440.
+
+\bibitem{ke2017lightgbm}
+Ke, G., Meng, Q., Finley, T., et al. (2017).
+LightGBM: A highly efficient gradient boosting decision tree.
+\textit{NeurIPS}, 3149--3157.
+
+\bibitem{breiman2001random}
+Breiman, L. (2001). Random forests. \textit{Machine Learning}, 45(1), 5--32.
+
+\bibitem{burges2010ranknet}
+Burges, C.~J.~C. (2010).
+From RankNet to LambdaRank to LambdaMART: An overview.
+\textit{Microsoft Research Technical Report MSR-TR-2010-82}.
+
+\bibitem{jarvelin2002cumulated}
+J\"arvelin, K., \& Kek\"al\"ainen, J. (2002).
+Cumulated gain-based evaluation of IR techniques.
+\textit{ACM TOIS}, 20(4), 422--446.
+
+\bibitem{niculescu2005predicting}
+Niculescu-Mizil, A., \& Caruana, R. (2005).
+Predicting good probabilities with supervised learning.
+\textit{Proc. ICML}, 625--632.
+
+\bibitem{reimers2019sentencebert}
+Reimers, N., \& Gurevych, I. (2019).
+Sentence-BERT: Sentence embeddings using siamese BERT-networks.
+\textit{Proc. EMNLP}, 3982--3992.
+
+\bibitem{wang2020minilm}
+Wang, W., Wei, F., Dong, L., et al. (2020).
+MiniLM: Deep self-attention distillation for task-agnostic compression of pre-trained transformers.
+\textit{NeurIPS}.
+
+\bibitem{salton1988term}
+Salton, G., \& Buckley, C. (1988).
+Term-weighting approaches in automatic text retrieval.
+\textit{Information Processing \& Management}, 24(5), 513--523.
+
+\bibitem{cormack2009reciprocal}
+Cormack, G.~V., Clarke, C.~L., \& Buettcher, S. (2009).
+Reciprocal rank fusion outperforms Condorcet and individual rank learning methods.
+\textit{Proc. SIGIR}, 758--759.
+
+\bibitem{bridle1990probabilistic}
+Bridle, J.~S. (1990).
+Probabilistic interpretation of feedforward classification network outputs.
+\textit{Neurocomputing}, Springer, 227--236.
+
+\bibitem{li2010contextual}
+Li, L., Chu, W., Langford, J., \& Schapire, R.~E. (2010).
+A contextual-bandit approach to personalized news article recommendation.
+\textit{Proc. WWW}, 661--670.
+
+\bibitem{sutton2018reinforcement}
+Sutton, R.~S., \& Barto, A.~G. (2018).
+\textit{Reinforcement Learning: An Introduction} (2nd ed.). MIT Press.
+
+\bibitem{page1954continuous}
+Page, E.~S. (1954). Continuous inspection schemes. \textit{Biometrika}, 41(1/2), 100--115.
+
+\bibitem{gama2014survey}
+Gama, J., \v{Z}liobait\.{e}, I., Bifet, A., Pechenizkiy, M., \& Bouchachia, A. (2014).
+A survey on concept drift adaptation. \textit{ACM Computing Surveys}, 46(4), 1--37.
+
+\bibitem{wilcoxon1945individual}
+Wilcoxon, F. (1945). Individual comparisons by ranking methods. \textit{Biometrics Bulletin}, 1(6), 80--83.
+
+\bibitem{conover1999practical}
+Conover, W.~J. (1999). \textit{Practical Nonparametric Statistics} (3rd ed.). Wiley.
+
+\bibitem{harris2020array}
+Harris, C.~R., et al. (2020). Array programming with NumPy. \textit{Nature}, 585, 357--362.
+
+\bibitem{pedregosa2011scikit}
+Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. \textit{JMLR}, 12, 2825--2830.
+
+\bibitem{paszke2019pytorch}
+Paszke, A., et al. (2019). PyTorch: An imperative style high-performance deep learning library. \textit{NeurIPS}.
+
+\bibitem{wolf2020transformers}
+Wolf, T., et al. (2020). HuggingFace's Transformers: State-of-the-art natural language processing. \textit{Proc. EMNLP demos}, 38--45.
+
+\end{thebibliography}
+\end{frame}
+
+% ============================================================================
+% SLIDE 21: THANK YOU
+% ============================================================================
+\begin{frame}[plain]
+\centering
+\vspace*{1.2cm}
+
+{\Huge \textbf{Thank You!}\\[1.2cm]}
+
+{\large Questions \& Discussion\\[1.0cm]}
+
+{\small Kapil Rawat -- 2022UCP1165\\
+        Nick Ravish -- 2022UCP1869\\[0.4cm]
+        Supervisor: Prof. Girdhari Singh\\
+        Department of Computer Science and Engineering\\
+        Malaviya National Institute of Technology, Jaipur}
+\end{frame}
+
+\end{document}

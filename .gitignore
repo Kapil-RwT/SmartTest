@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.env
+.venv/
+
+# macOS
+.DS_Store
+
+# Defects4J is a separate git clone — do not embed in this repo
+external/defects4j/
+
+# Reproducible per-seed logs (large); re-run experiments/run_experiment.py
+results/logs/

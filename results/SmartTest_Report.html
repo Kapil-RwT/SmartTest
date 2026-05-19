@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>SmartTest Report</title>
+<style>
+body { font-family: -apple-system, sans-serif; max-width: 1100px; margin: 30px auto; padding: 0 20px; color: #222; }
+h1 { color: #6b4ef0; border-bottom: 3px solid #6b4ef0; padding-bottom: 6px; }
+h2 { color: #3a3a3a; margin-top: 28px; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: center; }
+th { background: #6b4ef0; color: white; }
+tr:nth-child(even) { background: #f7f6ff; }
+img { max-width: 100%; border: 1px solid #ddd; border-radius: 6px; margin: 10px 0; }
+.highlight { background: #fff1b8; padding: 2px 6px; border-radius: 3px; font-weight: bold; }
+.cfg { font-size: 0.9em; color: #555; }
+</style></head><body>
+<h1>SmartTest Experimental Report</h1>
+<p class="cfg">Hybrid 5-stream TCP — fusion: <b>rrf</b>,
+RL: True, LightGBM: True,
+seeds: 1, datasets: 13</p>
+
+<h2>Aggregate Performance</h2>
+<table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>dataset</th>
+      <th>SmartTest</th>
+      <th>lightgbm_rank</th>
+      <th>greedy</th>
+      <th>sorted_failure_rate</th>
+      <th>rf_only</th>
+      <th>random</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>rtci:codec</td>
+      <td>0.4167</td>
+      <td>0.4167</td>
+      <td>0.4167</td>
+      <td>0.4167</td>
+      <td>0.4167</td>
+      <td>0.4167</td>
+    </tr>
+    <tr>
+      <td>rtci:compress</td>
+      <td>0.9062</td>
+      <td>0.9062</td>
+      <td>0.9052</td>
+      <td>0.9062</td>
+      <td>0.9062</td>
+      <td>0.4861</td>
+    </tr>
+    <tr>
+      <td>rtci:imaging</td>
+      <td>0.5701</td>
+      <td>0.5563</td>
+      <td>0.5979</td>
+      <td>0.8618</td>
+      <td>0.5563</td>
+      <td>0.1313</td>
+    </tr>
+    <tr>
+      <td>rtci:io</td>
+      <td>0.6569</td>
+      <td>0.7011</td>
+      <td>0.6351</td>
+      <td>0.5324</td>
+      <td>0.7011</td>
+      <td>0.5797</td>
+    </tr>
+    <tr>
+      <td>rtci:lang</td>
+      <td>0.6768</td>
+      <td>0.4899</td>
+      <td>0.6768</td>
+      <td>0.6010</td>
+      <td>0.4899</td>
+      <td>0.4899</td>
+    </tr>
+    <tr>
+      <td>rtci:math</td>
+      <td>0.9641</td>
+      <td>0.9650</td>
+      <td>0.9632</td>
+      <td>0.8524</td>
+      <td>0.9650</td>
+      <td>0.4917</td>
+    </tr>
+    <tr>
+      <td>retecs:paintcontrol</td>
+      <td>0.7662</td>
+      <td>0.7403</td>
+      <td>0.7443</td>
+      <td>0.7613</td>
+      <td>0.7403</td>
+      <td>0.4780</td>
+    </tr>
+    <tr>
+      <td>retecs:iofrol</td>
+      <td>0.6170</td>
+      <td>0.5954</td>
+      <td>0.6044</td>
+      <td>0.6161</td>
+      <td>0.5954</td>
+      <td>0.4901</td>
+    </tr>
+    <tr>
+      <td>defects4j:Lang</td>
+      <td>0.9110</td>
+      <td>0.8901</td>
+      <td>0.8928</td>
+      <td>0.8751</td>
+      <td>0.8901</td>
+      <td>0.4889</td>
+    </tr>
+    <tr>
+      <td>defects4j:Math</td>
+      <td>0.9489</td>
+      <td>0.8869</td>
+      <td>0.9397</td>
+      <td>0.8969</td>
+      <td>0.8869</td>
+      <td>0.5036</td>
+    </tr>
+    <tr>
+      <td>defects4j:Time</td>
+      <td>0.8779</td>
+      <td>0.8523</td>
+      <td>0.8107</td>
+      <td>0.7788</td>
+      <td>0.8523</td>
+      <td>0.5137</td>
+    </tr>
+    <tr>
+      <td>defects4j:Cli</td>
+      <td>0.8690</td>
+      <td>0.8536</td>
+      <td>0.8293</td>
+      <td>0.8180</td>
+      <td>0.8536</td>
+      <td>0.4894</td>
+    </tr>
+    <tr>
+      <td>defects4j:Csv</td>
+      <td>0.7911</td>
+      <td>0.7163</td>
+      <td>0.7701</td>
+      <td>0.7557</td>
+      <td>0.7163</td>
+      <td>0.4976</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Average APFD Across Datasets</h2>
+<ul>
+<li><b>SmartTest</b>: 0.7671</li><li><b>greedy</b>: 0.7528</li><li><b>sorted_failure_rate</b>: 0.7440</li><li><b>lightgbm_rank</b>: 0.7362</li><li><b>rf_only</b>: 0.7362</li><li><b>random</b>: 0.4659</li>
+</ul>
+<p>Best method: <span class="highlight">SmartTest</span></p>
+
+<h2>Bar Chart</h2>
+<img src="figures/comparison_bars.png" alt="bars">
+
+<h2>Learning Curves</h2>
+<img src="figures/learning_curves.png" alt="curves">
+
+<h2>Adaptive Weight Evolution</h2>
+<img src="figures/weight_evolution.png" alt="weights">
+
+
+</body></html>
